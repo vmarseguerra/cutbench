@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Arrange laser-cut parts, check millimetre dimensions, and export SVG layouts locally in your browser.">
+<link rel="icon" href="./favicon.ico" type="image/x-icon">
+<title>Cutbench — Laser layout editor</title>
+<link rel="stylesheet" href="bench.css">
+<script src="vendor/paper-full.js" defer></script>
+<script src="vendor/joinery-core.js" defer></script>
+<script src="joint-profiles.js" defer></script>
+<script src="bench-tools.js" defer></script>
+<script src="bench.js" defer></script>
+</head>
+<body>
+<svg class="icons" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+ <symbol id="logo" viewBox="0 0 24 24"><path d="M3 8l9-5 9 5-9 5zM3 12l9 5 9-5M3 16l9 5 9-5"/></symbol>
+ <symbol id="upload" viewBox="0 0 24 24"><path d="M12 16V4m-4 4 4-4 4 4M4 15v5h16v-5"/></symbol>
+ <symbol id="download" viewBox="0 0 24 24"><path d="M12 4v12m-4-4 4 4 4-4M4 17v3h16v-3"/></symbol>
+ <symbol id="fit-icon" viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5M9 9h6v6H9z"/></symbol>
+ <symbol id="pack-icon" viewBox="0 0 24 24"><path d="M3 3h8v11H3zM14 3h7v7h-7zM14 13h7v8h-7zM3 17h8v4H3z"/></symbol>
+ <symbol id="pencil-icon" viewBox="0 0 24 24"><path d="M4 20l4-.8L20 7l-4-4L4 15.2zM13 6l4 4"/></symbol>
+ <symbol id="check-icon" viewBox="0 0 24 24"><path d="M4 12l5 5L20 6"/></symbol>
+ <symbol id="undo-icon" viewBox="0 0 24 24"><path d="M9 5 4 10l5 5M4 10h10a5 5 0 0 1 0 10h-2"/></symbol>
+ <symbol id="tool-select" viewBox="0 0 24 24"><path d="M5 3l14 9-7 1-3 7z"/></symbol>
+ <symbol id="tool-line" viewBox="0 0 24 24"><path d="M4 20 20 4"/></symbol>
+ <symbol id="tool-rect" viewBox="0 0 24 24"><path d="M4 5h16v14H4z"/></symbol>
+ <symbol id="tool-circle" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-16 0 8 8 0 0 1 16 0Z"/></symbol>
+ <symbol id="tool-text" viewBox="0 0 24 24"><path d="M4 5h16M12 5v15m-4 0h8"/></symbol>
+ <symbol id="tool-joint" viewBox="0 0 24 24"><path d="M3 7h6v4h6V7h6M3 17h6v-4h6v4h6"/></symbol>
+</svg>
+<header class="app-header">
+  <div class="brand"><div class="brand-icon"><svg><use href="#logo"/></svg></div><div><h1>Cutbench</h1><p>Laser layout editor</p></div></div>
+  <div class="header-actions">
+    <button id="open"><svg><use href="#upload"/></svg> Add SVGs</button>
+    <button id="load-sample">HingeBox sample</button>
+    <button id="export" class="primary"><svg><use href="#download"/></svg> Export SVG</button>
+    <input id="file" type="file" accept=".svg,image/svg+xml" multiple hidden>
+  </div>
+</header>
+<main class="editor">
+  <aside class="sidebar left" aria-label="Parts and layers">
+    <section class="parts-panel">
+      <div class="section-heading"><h2>Parts</h2><span id="part-count" class="count">0</span></div>
+      <div class="source" id="source">Workshop sample</div>
+      <div class="part-list" id="part-list" aria-label="Parts"></div>
+      <div class="group-actions"><button id="group">Group</button><button id="ungroup">Ungroup</button></div>
+    </section>
+    <section class="layers-panel">
+      <div class="section-heading"><h2>Color layers</h2></div>
+      <div id="layers" class="layers"></div>
+      <div class="recolor"><select id="from-color" aria-label="Selected geometry to recolor"><option value="">All colors</option></select><input id="new-color" type="color" value="#cf3b28" aria-label="New operation color"><button id="recolor" title="Apply color to matching geometry in the selection">Apply</button></div>
+      <p class="hint" id="color-feedback">Select parts to recolor.</p>
+    </section>
+  </aside>
+  <section class="work-area" aria-label="Layout workspace">
+    <div class="toolbar">
+      <div class="tool-group"><button id="undo" title="Undo (Ctrl+Z)" aria-label="Undo"><svg><use href="#undo-icon"/></svg></button><button id="redo" title="Redo (Ctrl+Shift+Z)" aria-label="Redo"><svg class="mirror"><use href="#undo-icon"/></svg></button></div>
+      <div class="tool-group"><button id="select-all">Select all</button><button id="duplicate" title="Duplicate (D)" aria-keyshortcuts="D Control+D">Duplicate</button><button id="delete">Delete</button></div>
+      <div class="tool-group zoom"><button id="zoom-out" aria-label="Zoom out" title="Zoom out">−</button><output id="zoom-level">100%</output><button id="zoom-in" aria-label="Zoom in" title="Zoom in">+</button><button id="fit" title="Fit sheet and parts" aria-label="Fit sheet and parts"><svg><use href="#fit-icon"/></svg></button></div>
+    </div>
+    <div class="toolbar drawing-toolbar" id="drawing-tools" role="group" aria-label="Drawing and joint tools">
+      <button data-tool="select" aria-pressed="true"><svg aria-hidden="true"><use href="#tool-select"/></svg> Select</button><button data-tool="line" aria-keyshortcuts="L" title="L" aria-pressed="false"><svg aria-hidden="true"><use href="#tool-line"/></svg> Line</button><button data-tool="rect" aria-keyshortcuts="R" title="R" aria-pressed="false"><svg aria-hidden="true"><use href="#tool-rect"/></svg> Rectangle</button><button data-tool="circle" aria-keyshortcuts="C" title="C" aria-pressed="false"><svg aria-hidden="true"><use href="#tool-circle"/></svg> Circle</button><button data-tool="text" aria-pressed="false"><svg aria-hidden="true"><use href="#tool-text"/></svg> Text</button><button data-tool="joint" aria-keyshortcuts="J" title="Joinery (J)" aria-pressed="false"><svg aria-hidden="true"><use href="#tool-joint"/></svg> Joinery</button>
+      <span class="hint" id="tool-hint"></span>
+    </div>
+    <div id="viewport" class="viewport">
+      <div class="ruler-corner">mm</div><svg id="ruler-x" class="ruler ruler-x" aria-hidden="true"></svg><svg id="ruler-y" class="ruler ruler-y" aria-hidden="true"></svg>
+      <svg id="canvas" tabindex="0" aria-label="Layout canvas. Drag to move parts. Drag an empty area to select several parts. Shift adds to the selection. Space-drag to pan." preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <pattern id="minor-grid" width="5" height="5" patternUnits="userSpaceOnUse"><path d="M5 0H0V5" fill="none"/></pattern>
+          <pattern id="major-grid" width="25" height="25" patternUnits="userSpaceOnUse"><rect width="25" height="25" fill="url(#minor-grid)"/><path d="M25 0H0V25" fill="none"/></pattern>
+        </defs>
+        <rect id="sheet"/><rect id="grid" fill="url(#major-grid)"/>
+        <g id="parts"></g><g id="outlines" pointer-events="none"></g>
+        <rect id="marquee" visibility="hidden" pointer-events="none"/>
+        <path id="cursor-guides" visibility="hidden" pointer-events="none"/>
+        <g id="resize-handles" aria-hidden="true"></g>
+        <g id="tool-overlay" pointer-events="none" aria-hidden="true"></g>
+      </svg>
+      <div id="empty-sheet"><span>Drop SVG files here</span><button id="workshop">Load workshop sample</button></div>
+      <div id="drop-hint">Drop SVG files to add them</div>
+    </div>
+    <footer class="status-bar"><span id="status" role="status" aria-live="polite">Ready</span><span id="cursor">— mm</span></footer>
+  </section>
+  <aside class="sidebar right" aria-label="Sheet and selection settings">
+    <section id="text-options" hidden>
+      <div class="section-heading"><h2>Text</h2></div>
+      <label class="tool-field">Text content<input id="text-content" type="text" maxlength="250" placeholder="Panel label"></label>
+      <label class="tool-field">Font size (mm)<input id="text-size" type="number" min="0.5" max="1000" step="any" value="6"></label>
+      <button id="update-text" class="full" hidden>Update selected text</button>
+    </section>
+    <section id="joint-options" hidden>
+      <div class="section-heading"><h2>Joint profiles</h2></div>
+      <label class="tool-field">Profile<select id="joint-profile"></select></label>
+      <fieldset class="joint-directions">
+        <legend>Edge directions</legend>
+        <label><input id="reverse-edge-a" type="checkbox" disabled> Reverse first edge</label>
+        <label><input id="reverse-edge-b" type="checkbox" disabled> Reverse second edge</label>
+      </fieldset>
+      <p class="hint" id="joint-pairing-help" hidden>Match 1 to 1 and 2 to 2 when the parts are assembled.</p>
+      <div id="joinery-parameters" class="fields profile-fields" hidden></div>
+      <div id="tab-parameters" class="fields profile-fields">
+        <label>Thickness (mm)<input id="joint-thickness" type="number" min="0.1" max="1000" step="any" value="3"></label>
+        <label>Tab width (mm)<input id="joint-width" type="number" min="0.1" max="1000" step="any" value="8"></label>
+        <label>Number of tabs<input id="joint-count" type="number" min="1" max="30" step="1" value="2"></label>
+        <label>Setback (mm)<input id="joint-setback" type="number" min="0.1" max="1000" step="any" value="5"></label>
+        <label>Clearance (mm)<input id="joint-clearance" type="number" min="0" max="10" step="any" value="0.15"></label>
+      </div>
+      <p id="tab-parameter-help" class="hint">Setback runs inward from the receiving edge. Clearance is added to the total slot width and depth.</p>
+      <p class="hint" id="joint-feedback" aria-live="polite"></p>
+      <div class="selection-actions"><button id="apply-joint" class="primary" disabled>Apply joint</button><button id="reset-joint" disabled>Reset edges</button></div>
+    </section>
+    <section>
+      <div class="section-heading"><h2>Sheet</h2><button id="sheet-preset" title="Set width to 200 mm and height to 300 mm">200 × 300 mm</button></div>
+      <div class="fields"><label>Width<input id="sheet-w" type="number" min="1" max="100000" step="any" value="300"></label><label>Height<input id="sheet-h" type="number" min="1" max="100000" step="any" value="230"></label></div>
+      <div class="toggles"><label><input id="show-grid" type="checkbox" checked> Grid</label><label><input id="snap" type="checkbox"> Snap</label>
+        <select id="grid-step" aria-label="Grid and snap spacing"><option value="1">1 mm</option><option value="2">2 mm</option><option value="5" selected>5 mm</option><option value="10">10 mm</option></select>
+        <label><input id="show-guides" type="checkbox"> Cursor guides</label></div>
+    </section>
+    <section>
+      <div class="section-heading"><h2>Selection</h2><span id="selection-count" class="count">0</span></div>
+      <div class="fields"><label>X <span>mm</span><input id="pos-x" type="number" step="any"></label><label>Y <span>mm</span><input id="pos-y" type="number" step="any"></label><label>Width <span>mm</span><input id="sel-w" type="number" min="0.0001" step="any"></label><label>Height <span>mm</span><input id="sel-h" type="number" min="0.0001" step="any"></label></div>
+      <div class="toggles"><label><input id="proportional" type="checkbox" checked> Lock proportions</label></div>
+      <div class="selection-actions"><button id="rotate">Rotate 90°</button><button id="export-selection">Export selection</button></div>
+    </section>
+    <section>
+      <div class="section-heading"><h2>Automatic layout</h2></div>
+      <div class="fields"><label>Gap <span>mm</span><input id="gap" type="number" min="0" step="any" value="3"></label><label>Margin <span>mm</span><input id="margin" type="number" min="0" step="any" value="5"></label></div>
+      <div class="toggles"><label><input id="allow-rotate" type="checkbox" checked> Allow 90° rotation</label></div>
+      <button id="pack" class="primary full"><svg><use href="#pack-icon"/></svg> Arrange on sheet</button>
+      <p class="hint">Packs part bounds from the lower left. Select parts to arrange only those.</p>
+    </section>
+  </aside>
+</main>
+<script id="workshop-sample" type="image/svg+xml">
+<svg xmlns="http://www.w3.org/2000/svg" width="300mm" height="230mm" viewBox="0 0 300 230" fill="none" stroke-width="0.35" stroke-linejoin="round">
+  <g aria-label="Front panel" transform="translate(24 26)"><path stroke="#24304b" d="M0 0H16V4H32V0H48V4H64V0H80V4H96V0H112V14H108V26H112V38H108V50H112V62H96V58H80V62H64V58H48V62H32V58H16V62H0V50H4V38H0V26H4V14H0Z"/><rect x="39" y="23" width="34" height="16" rx="8" stroke="#1864c3"/><circle cx="19" cy="31" r="3" stroke="#1864c3"/><circle cx="93" cy="31" r="3" stroke="#1864c3"/></g>
+  <g aria-label="Back panel" transform="translate(151 26)"><path stroke="#24304b" d="M0 0H16V4H32V0H48V4H64V0H80V4H96V0H112V14H108V26H112V38H108V50H112V62H96V58H80V62H64V58H48V62H32V58H16V62H0V50H4V38H0V26H4V14H0Z"/><rect x="38" y="15" width="10" height="4" stroke="#1864c3"/><rect x="64" y="15" width="10" height="4" stroke="#1864c3"/><path d="M44 40h24m-20 4h16" stroke="#128160"/></g>
+  <g aria-label="Left side" transform="translate(24 103)"><path stroke="#24304b" d="M0 0H14V4H28V0H42V4H56V0H70V14H66V26H70V38H66V50H70V62H56V58H42V62H28V58H14V62H0V50H4V38H0V26H4V14H0Z"/><circle cx="35" cy="31" r="9" stroke="#1864c3"/></g>
+  <g aria-label="Right side" transform="translate(104 103)"><path stroke="#24304b" d="M0 0H14V4H28V0H42V4H56V0H70V14H66V26H70V38H66V50H70V62H56V58H42V62H28V58H14V62H0V50H4V38H0V26H4V14H0Z"/><circle cx="35" cy="31" r="9" stroke="#1864c3"/></g>
+  <g aria-label="Base plate" transform="translate(185 103)"><path stroke="#24304b" d="M0 0H15V4H30V0H45V4H60V0H75V14H71V28H75V42H71V56H75V70H60V66H45V70H30V66H15V70H0V56H4V42H0V28H4V14H0Z"/><path stroke="#1864c3" d="M11 12h8v4h-8zm45 0h8v4h-8zM11 54h8v4h-8zm45 0h8v4h-8z"/><path d="M33 35h9m-4.5-4.5v9" stroke="#128160"/></g>
+  <g aria-label="Hinge strip" transform="translate(24 183)"><rect width="91" height="18" rx="4" stroke="#24304b"/><path d="M10 9h71" stroke="#128160" stroke-dasharray="1.8 1.4"/><circle cx="7" cy="9" r="2" stroke="#1864c3"/><circle cx="84" cy="9" r="2" stroke="#1864c3"/></g>
+</svg>
+</script>
+</body>
+</html>
